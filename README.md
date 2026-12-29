@@ -7,6 +7,32 @@ Javascript porting of curses library using Emscripten
 * [Last Stable](https://github.com/mad4j/curses.js/releases)
 * [Nightly Build](https://github.com/mad4j/curses.js/tree/master/dist)
 
+## Building
+Requires [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) (tested with 7.0.5).
+
+```sh
+./build.sh      # build.bat on Windows
+```
+
+The library is written to `dist/` and the demos to `demos/`. Browsers can't run the demos from `file://`, so serve them over HTTP:
+
+```sh
+python3 -m http.server -d demos
+```
+
+## Using Curses.js
+Compile your program against the files in `dist/`:
+
+```sh
+emcc app.c -Idist dist/libcurses.o -o app.html \
+  -sASYNCIFY --use-preload-plugins \
+  --preload-file dist/pdcfont.bmp@pdcfont.bmp \
+  --preload-file dist/pdcicon.bmp@pdcicon.bmp
+```
+
+* `-sASYNCIFY` lets blocking calls such as `getch()` and `napms()` yield to the browser.
+* `--use-preload-plugins` decodes the BMP font before the program starts.
+
 ## Projects using Curses.js
 * [Rogue.JS](https://github.com/mad4j/rogue.js)
 * [Greed.js](https://github.com/mad4j/greed.js)

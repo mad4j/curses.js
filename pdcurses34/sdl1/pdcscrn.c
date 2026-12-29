@@ -17,6 +17,9 @@ Uint32 pdc_mapped[16];
 int pdc_fheight, pdc_fwidth, pdc_flastc;
 bool pdc_own_screen;
 
+/* emscripten support */
+unsigned char *pdc_font_indexes;
+
 /* COLOR_PAIR to attribute encoding table. */
 
 static struct {short f, b;} atrtab[PDC_COLOR_PAIRS];
@@ -103,7 +106,9 @@ int PDC_scr_open(int argc, char **argv)
         return ERR;
     }
 
-	SP->mono = !pdc_font->format->palette;
+	/* emscripten support: decoded images never have a palette, yet colours
+	   are available because XXX_SetPalette() repaints the font pixels */
+	SP->mono = FALSE;
 	
 	pdc_font_indexes = (unsigned char*) malloc(pdc_font->w * pdc_font->h);
 	for (int i=0; i<pdc_font->w * pdc_font->h; i++) {
@@ -132,8 +137,8 @@ int PDC_scr_open(int argc, char **argv)
     pdc_fheight = pdc_font->h / 8;
     pdc_fwidth = pdc_font->w / 32;
 
-    if (!SP->mono)
-        pdc_flastc = pdc_font->format->palette->ncolors - 1;
+    /* any non zero value selects the foreground in XXX_SetPalette() */
+    pdc_flastc = 1;
 
     if (pdc_own_screen && !pdc_icon)
     {
