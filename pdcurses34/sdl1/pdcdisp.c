@@ -190,6 +190,8 @@ void PDC_gotoyx(int row, int col)
 
     dest.y = (row + 1) * pdc_fheight - src.h + pdc_yoffset;
     dest.x = col * pdc_fwidth + pdc_xoffset;
+    dest.h = src.h;
+    dest.w = src.w;
 
     src.x = (ch & 0xff) % 32 * pdc_fwidth;
     src.y = (ch & 0xff) / 32 * pdc_fheight + (pdc_fheight - src.h);
@@ -207,7 +209,7 @@ void PDC_gotoyx(int row, int col)
 
 /* handle the A_*LINE attributes */
 
-static void _highlight(SDL_Rect *src, SDL_Rect *dest, chtype ch)
+static void _highlight(SDL_Rect *dest, chtype ch)
 {
     short col = SP->line_color;
 
@@ -216,24 +218,14 @@ static void _highlight(SDL_Rect *src, SDL_Rect *dest, chtype ch)
 
     if (ch & A_UNDERLINE)
     {
-        if (col != -1)
-            SDL_SetPalette(pdc_font, SDL_LOGPAL,
-                           pdc_color + col, pdc_flastc, 1);
+        /* emscripten support: SDL_SetColorKey() is a no-op, so blitting the
+           '_' glyph would erase the character; draw a line instead */
+        SDL_Rect line = *dest;
 
-        src->x = '_' % 32 * pdc_fwidth;
-        src->y = '_' / 32 * pdc_fheight;
+        line.y += pdc_fheight - 2;
+        line.h = 1;
 
-        if (backgr != -1)
-            SDL_SetColorKey(pdc_font, SDL_SRCCOLORKEY, 0);
-
-        SDL_BlitSurface(pdc_font, src, pdc_screen, dest);
-
-        if (backgr != -1)
-            SDL_SetColorKey(pdc_font, 0, 0);
-
-        if (col != -1)
-            SDL_SetPalette(pdc_font, SDL_LOGPAL,
-                           pdc_color + foregr, pdc_flastc, 1);
+        SDL_FillRect(pdc_screen, &line, pdc_mapped[col != -1 ? col : foregr]);
     }
 
     if (ch & (A_LEFTLINE|A_RIGHTLINE))
@@ -316,7 +308,7 @@ void PDC_transform_line(int lineno, int x, int len, const chtype *srcp)
         SDL_LowerBlit(pdc_font, &src, pdc_screen, &dest);
 
         if (ch & (A_UNDERLINE|A_LEFTLINE|A_RIGHTLINE))
-            _highlight(&src, &dest, ch);
+            _highlight(&dest, ch);
 
         dest.x += pdc_fwidth;
     }

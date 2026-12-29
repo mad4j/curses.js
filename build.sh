@@ -1,54 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+
+INCLUDES="-Ipdcurses34 -Ipdcurses34/pdcurses -Ipdcurses34/sdl1"
+
 echo Building curses.js
+emcc --version
 
 echo Removing folders
-rm -rf out/*
-rm -rf dist/*
-rm -rf demos/*
-
-echo Copy BMP files in demos/ folder
-cp *.bmp demos/
+rm -rf out dist demos
+mkdir out dist demos
 
 echo Copy files in dist/ folder
 cp *.bmp dist/
-cp pdcurses34/curses.h dist/
-cp pdcurses34/term.h dist/
+cp pdcurses34/curses.h pdcurses34/term.h dist/
 
 echo
-echo BUILDING pdcurses/
-echo ------------------
-
-# this should recurse -.-
-for I in pdcurses34/pdcurses/*.c; do
-	echo Building $I 
-	emcc -O $I -o out/$(basename --suffix=.c $I).bc -I pdcurses34/ -I pdcurses34/pdcurses/
-	PDCURSES_BINARIES="${PDCURSES_BINARIES} out/$(basename --suffix=.c $I).bc"
-done
-echo "binary list: $PDCURSES_BINARIES "
-
-
-echo
-echo BUILDING sdl1/
-echo ---------------
-for I in pdcurses34/sdl1/*.c; do 
+echo BUILDING library
+echo ----------------
+for I in pdcurses34/pdcurses/*.c pdcurses34/sdl1/*.c; do
 	echo Building $I
-	emcc -O pdcurses34/sdl1/$(basename $I) -o out/$(basename --suffix=.c $I).bc -I ./ -I pdcurses34/ -I pdcurses34/pdcurses/ -I pdcurses34/sdl1/
-	PDCURSES_BINARIES="$PDCURSES_BINARIES out/$(basename --suffix=.c $I).bc"
+	emcc -O2 -c $I $INCLUDES -o out/$(basename $I .c).o
 done
-
-echo
-echo Building library using...
-echo $PDCURSES_BINARIES
-emcc -O $PDCURSES_BINARIES -o dist/libcurses.o
+emcc -r out/*.o -o dist/libcurses.o
+chmod -x dist/libcurses.o
 
 echo
 echo BUILDING demos/
 echo ---------------
-for I in pdcurses34/demos/*.c; do
-	echo Building $I
-	emcc -O pdcurses34/demos/$(basename $I) -o out/$(basename --suffix=.c $I).bc -I pdcurses34/ -I pdcurses34/pdcurses/ -I pdcurses34/sdl1/ -I pdcurses34/demos/
-	cd demos/
-	emcc -s ASYNCIFY=1 --emrun -O3 ../dist/libcurses.o ../out/$(basename --suffix=.c $I).bc -o $(basename --suffix=.c $I).html --preload-file pdcfont.bmp --preload-file pdcicon.bmp
-	cd ..
-done	
+cp *.bmp demos/
+cd demos
+for I in ../pdcurses34/demos/*.c; do
+	NAME=$(basename $I .c)
+	# tui.c is not a program: it is linked into tuidemo
+	[ $NAME = tui ] && continue
+	EXTRA=
+	[ $NAME = tuidemo ] && EXTRA=../pdcurses34/demos/tui.c
+	echo Building $NAME
+	emcc -O3 $I $EXTRA -I../pdcurses34 ../dist/libcurses.o -o $NAME.html \
+		-sASYNCIFY --use-preload-plugins \
+		--preload-file pdcfont.bmp --preload-file pdcicon.bmp \
+		--shell-file ../template.html -sEXPORTED_RUNTIME_METHODS=requestFullscreen
+done
+rm *.bmp
 
 echo FINISHED
